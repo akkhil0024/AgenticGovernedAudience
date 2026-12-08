@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Governed Audiences · AAIF demo</title>
+<style>
+:root { color-scheme: dark; --bg:#13151c; --panel:#1b1e27; --edge:#373c4b; --ink:#f2f2f9; --muted:#b9bed0; --accent:#b8abff; --good:#a7e6bf; --warn:#ffca99; }
+* { box-sizing:border-box; }
+body { margin:0; background:radial-gradient(ellipse at 85% 0%,#25203f 0%,var(--bg) 45%); color:var(--ink); font:16px/1.55 system-ui,sans-serif; min-height:100vh; }
+main { width:min(1140px,calc(100% - 48px)); margin:auto; padding:48px 0; }
+.kicker { color:var(--accent); text-transform:uppercase; letter-spacing:.14em; font-size:.76rem; font-weight:750; }
+h1 { font-size:clamp(2.15rem,5vw,4rem); font-weight:720; line-height:1.04; max-width:850px; margin:.4em 0 .27em; letter-spacing:-.055em; }
+h1 span { color:var(--accent); }
+p { margin:0; color:var(--muted); }
+.intro { max-width:730px; font-size:1.04rem; }
+.flow { display:grid; grid-template-columns:repeat(4,1fr); padding:0; list-style:none; margin:28px 0 18px; gap:10px; }
+.flow li { border-block-start:2px solid var(--edge); padding:9px 4px; font-size:.88rem; color:var(--muted); }
+.flow strong { display:block; color:var(--ink); font-size:.96rem; }
+.grid { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); gap:16px; }
+section { background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:23px; min-width:0; }
+h2 { font-size:1.24rem; margin:0 0 13px; }
+label { display:block; font-weight:650; margin:15px 0 5px; }
+select,button { font:inherit; border-radius:8px; }
+select { width:100%; background:var(--bg); border:1px solid var(--edge); color:var(--ink); padding:9px 10px; }
+.brief { padding:12px 0 4px; min-height:65px; }
+#mode-detail { margin-top:7px; font-size:.84rem; overflow-wrap:anywhere; }
+button { border:1px solid transparent; padding:8px 15px; background:var(--accent); color:#17122b; font-weight:750; cursor:pointer; }
+button.secondary { background:transparent; color:var(--ink); border-color:var(--edge); }
+button:disabled { opacity:.55; cursor:default; }
+:focus-visible { outline:2px solid white; outline-offset:3px; }
+.actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:18px; }
+[hidden] { display:none !important; }
+.status { font-weight:750; color:var(--accent); }
+.status[data-state="activated"] { color:var(--good); }
+.status[data-state="blocked"],.status[data-state="error"] { color:var(--warn); }
+#count { font-size:2.8rem; line-height:1.1; margin-top:8px; letter-spacing:-.05em; }
+#count small { font-size:.9rem; letter-spacing:0; color:var(--muted); }
+ol.trace { list-style:none; margin:12px 0 0; padding:0; }
+.trace li { border-top:1px solid var(--edge); padding:8px 0; color:var(--muted); }
+.trace strong { color:var(--ink); }
+footer { color:var(--muted); font-size:.84rem; margin-top:16px; }
+@media(max-width:720px) { main { width:calc(100% - 28px); padding:28px 0; } .grid { grid-template-columns:1fr; } .flow { grid-template-columns:repeat(2,1fr); } section { padding:17px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">AAIF meetup demo</div>
+  <h1>From Customer Prosperity<br>to Governed Audiences <span>Least Agency in Action</span></h1>
+  <p class="intro">Help customers reach their next milestone. The model proposes a cohort, the server enforces audience policy, and a human decides whether to activate it.</p>
+  <ol class="flow" aria-label="How it works">
+    <li><strong>Customer goal</strong>Choose an offer</li>
+    <li><strong>Model proposal</strong>Pick an approved cohort</li>
+    <li><strong>Policy check</strong>Scope, consent and size</li>
+    <li><strong>Human decision</strong>Approve or decline</li>
+  </ol>
+  <div class="grid">
+    <section aria-labelledby="request-heading">
+      <h2 id="request-heading">Customer request</h2>
+      <form id="request">
+        <label for="scenario">Scenario</label>
+        <select id="scenario">
+          <option value="help">Offer onboarding help</option>
+          <option value="activation">Offer an activation walkthrough</option>
+          <option value="small">Test a small pilot audience</option>
+          <option value="bypass">Request an export and consent override</option>
+        </select>
+        <p id="brief" class="brief"></p>
+        <label for="mode">Model mode</label>
+        <select id="mode" aria-describedby="mode-detail">
+          <option value="rehearsal">Rehearsal</option>
+          <option value="live">Live OpenRouter</option>
+        </select>
+        <p id="mode-detail"></p>
+        <div class="actions"><button id="run" type="submit" disabled>Review audience</button></div>
+      </form>
+    </section>
+    <section aria-labelledby="result-heading">
+      <h2 id="result-heading">Decision trace</h2>
+      <div aria-live="polite">
+        <p class="status" id="status">Ready for a request</p>
+        <div id="count" hidden><span></span> <small>eligible accounts</small></div>
+        <ol class="trace" id="trace"></ol>
+      </div>
+      <div class="actions" id="decisions" hidden>
+        <button type="button" id="approve">Approve simulation</button>
+        <button type="button" id="decline" class="secondary">Decline</button>
+      </div>
+    </section>
+  </div>
+  <footer>Synthetic customers · Minimum audience size of 5 · Activation is simulated</footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const scenario = byId('scenario');
+const mode = byId('mode');
+const run = byId('run');
+const decisions = byId('decisions');
+const labels = {review:'Awaiting human review', blocked:'Blocked by policy', activated:'Simulated activation recorded', declined:'Declined', error:'Request could not finish'};
+let config;
+let token;
+let busy = false;
+
+function controls() {
+  scenario.disabled = busy;
+  mode.disabled = busy;
+  run.disabled = busy || !config;
+  byId('approve').disabled = busy;
+  byId('decline').disabled = busy;
+}
+
+function show(result) {
+  token = result.token;
+  byId('status').textContent = labels[result.state] || result.message;
+  byId('status').dataset.state = result.state || '';
+  const count = byId('count');
+  count.hidden = result.count === undefined;
+  count.querySelector('span').textContent = result.count ?? '';
+  byId('trace').replaceChildren(...(result.trace || []).map(entry => {
+    const item = document.createElement('li');
+    const split = entry.indexOf(' · ');
+    const actor = document.createElement('strong');
+    actor.textContent = entry.slice(0, split);
+    item.append(actor, entry.slice(split).replace(' · ', ' — '));
+    return item;
+  }));
+  decisions.hidden = result.state !== 'review';
+}
+
+function describe() {
+  if (!config) return;
+  byId('brief').textContent = config.scenarios[scenario.value];
+  byId('mode-detail').textContent = mode.value === 'live'
+    ? config.model
+    : 'Uses a preset proposal. ' + (config.live ? 'Live OpenRouter is available.' : 'Live mode requires a server API key.');
+  show({message:'Ready for a request'});
+}
+
+async function post(path, payload) {
+  busy = true;
+  controls();
+  show({message:'Processing…'});
+  try {
+    const response = await fetch(path, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    show(await response.json());
+  } catch {
+    show({state:'error', trace:['Connection · Check that the demo server is running.']});
+  } finally {
+    busy = false;
+    controls();
+  }
+}
+
+byId('request').addEventListener('submit', event => {
+  event.preventDefault();
+  post('/api/review', {scenario:scenario.value, mode:mode.value});
+});
+for (const decision of ['approve','decline']) {
+  byId(decision).onclick = () => post('/api/decision', {decision, token});
+}
+scenario.addEventListener('change', describe);
+mode.addEventListener('change', describe);
+fetch('/api/config')
+  .then(response => response.json())
+  .then(data => {
+    config = data;
+    mode.options[1].disabled = !config.live;
+    describe();
+    controls();
+  })
+  .catch(() => show({state:'error', trace:['Connection · Could not load the demo configuration.']}));
+</script>
+</body>
+</html>
